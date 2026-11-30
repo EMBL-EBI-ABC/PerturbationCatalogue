@@ -1,5 +1,4 @@
 import asyncio
-from unittest.mock import Mock
 
 import data_query
 from fastapi import HTTPException
@@ -86,45 +85,17 @@ def test_gsea_routes_do_not_replace_target_modal_route():
     assert "/v1/perturb-seq/{dataset_id}/gsea/download" in paths
 
 
-def test_gsea_download_rejects_unknown_format_and_redirects(monkeypatch):
-    monkeypatch.setattr(
-        data_query,
-        "_release_signed_url",
-        lambda modality, dataset_id, download_format, artifact=None: (
-            f"https://storage.example/{modality}/{dataset_id}.{artifact}.{download_format}"
-        ),
-    )
-
+@pytest.mark.parametrize("download_format", ["parquet", "csv.gz"])
+def test_gsea_download_rejects_unknown_format_and_redirects(ftp_head, download_format):
     with pytest.raises(HTTPException) as error:
         asyncio.run(data_query.download_dataset_perturb_seq_gsea("demo", "json"))
     assert error.value.status_code == 400
 
     response = asyncio.run(
-        data_query.download_dataset_perturb_seq_gsea("demo", "parquet")
+        data_query.download_dataset_perturb_seq_gsea("demo", download_format)
     )
     assert response.status_code == 307
-    assert response.headers["location"].endswith("/perturb-seq/demo.gsea.parquet")
-
-
-def test_gsea_release_signing_uses_sibling_artifact(monkeypatch):
-    import google.auth
-    from google.cloud import storage
-
-    credentials = Mock(valid=True, token="token", service_account_email="service")
-    blob = Mock(exists=Mock(return_value=True))
-    blob.generate_signed_url.return_value = "https://storage.example/signed"
-    client = Mock()
-    client.bucket.return_value.blob.return_value = blob
-    monkeypatch.setenv("RELEASE_BUCKET", "release-bucket")
-    monkeypatch.setenv("RELEASE_VERSION_PREFIX", "2026.10/")
-    monkeypatch.setattr(google.auth, "default", lambda: (credentials, "project"))
-    monkeypatch.setattr(storage, "Client", lambda **_: client)
-
-    result = data_query._release_signed_url(
-        "perturb-seq", "demo", "parquet", artifact="gsea"
+    assert response.headers["location"].endswith(
+        f"/2026.11/perturb-seq/demo.gsea.{download_format}"
     )
-
-    assert result == "https://storage.example/signed"
-    client.bucket.return_value.blob.assert_called_once_with(
-        "2026.10/perturb-seq/demo.gsea.parquet"
-    )
+    ftp_head.assert_called_once()

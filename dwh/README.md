@@ -107,16 +107,14 @@ diff -u \
 ```
 
 After manual review, copy only the IDs in the input manifest to the shared
-serving bucket under the release version prefix. For this release, the
-development backend must use `RELEASE_BUCKET=perturbation-catalogue-release`
-and `RELEASE_VERSION_PREFIX=2026.10`. Production keeps using the same bucket's
-existing unprefixed paths by leaving `RELEASE_VERSION_PREFIX` unset. Copying
-the versioned objects therefore leaves the current production artifacts in
-place.
+release bucket under the staged version prefix. Publish the reviewed release
+tree to the corresponding public FTP release directory and set the backend's
+`RELEASE_VERSION_PREFIX` to the FTP version. The November 2026 FTP release
+(`2026.11`) uses the reviewed `2026.10` bucket contents.
 
 ```bash
 MANIFEST=data_sources/perturb-seq/pipeline/manifests/single-condition-20.json
-: "${RELEASE_VERSION_PREFIX:=2026.10}"
+: "${GCS_RELEASE_PREFIX:=2026.10}"
 files=()
 while IFS= read -r dataset_id; do
   for suffix in metadata.json csv.gz parquet gsea.csv.gz gsea.parquet; do
@@ -124,7 +122,7 @@ while IFS= read -r dataset_id; do
   done
 done < <(jq -r '.datasets[].dataset_id' "$MANIFEST")
 gcloud storage cp "${files[@]}" \
-  "gs://perturbation-catalogue-release/$RELEASE_VERSION_PREFIX/perturb-seq/"
+  "gs://perturbation-catalogue-release/$GCS_RELEASE_PREFIX/perturb-seq/"
 ```
 
 For Perturb-seq, finish publication checks before setting reprocessed markers.
@@ -163,12 +161,12 @@ PY
 ```
 
 Then verify the API and release artifacts. These checks confirm results and
-per-dataset download links exist; the signed URLs can be opened manually to
-confirm the downloaded files.
+per-dataset download links exist. Open the redirected FTP URLs to confirm the
+downloaded files.
 
 ```bash
 MANIFEST=data_sources/perturb-seq/pipeline/manifests/single-condition-20.json
-: "${RELEASE_VERSION_PREFIX:=2026.10}"
+: "${GCS_RELEASE_PREFIX:=2026.10}"
 API_BASE=${DEV_API_URL:-http://127.0.0.1:8000}
 while IFS= read -r dataset_id; do
   curl -fsS "$API_BASE/v1/perturb-seq/$dataset_id/search?limit=1" \
@@ -185,7 +183,7 @@ while IFS= read -r dataset_id; do
   done
   for suffix in metadata.json csv.gz parquet gsea.csv.gz gsea.parquet; do
     size=$(gcloud storage objects describe \
-      "gs://perturbation-catalogue-release/$RELEASE_VERSION_PREFIX/perturb-seq/$dataset_id.$suffix" \
+      "gs://perturbation-catalogue-release/$GCS_RELEASE_PREFIX/perturb-seq/$dataset_id.$suffix" \
       --format='value(size)')
     test "$size" -gt 0
   done
@@ -195,7 +193,7 @@ done < <(jq -r '.datasets[].dataset_id' "$MANIFEST")
 Open representative dataset pages in the GSEA-enabled frontend and confirm the
 GSEA table appears below DEA with Parquet and CSV.GZ download buttons. Check
 that both DEA and GSEA download endpoints follow to nonempty files in the
-development serving bucket. The API and frontend revisions must include the
+public FTP release. The API and frontend revisions must include the
 dataset-level GSEA routes and display before this check can pass.
 
 To regenerate only metadata JSONs, run `python3 release/metadata.py` with the
@@ -448,13 +446,13 @@ Perturb-seq metadata objects in the versioned serving prefix:
 set -euo pipefail
 CLOUD_TMP_BUCKET="${CLOUD_TMP_BUCKET:-${GCLOUD_TMP_BUCKET:-}}"
 MANIFEST=data_sources/perturb-seq/pipeline/manifests/single-condition-20.json
-: "${RELEASE_VERSION_PREFIX:=2026.10}"
+: "${GCS_RELEASE_PREFIX:=2026.10}"
 METADATA_PREFIX="release/marker-refresh-$(date +%s)"
 python3 release/metadata.py --prefix "$METADATA_PREFIX"
 while IFS= read -r dataset_id; do
   gcloud storage cp \
     "gs://$CLOUD_TMP_BUCKET/$METADATA_PREFIX/perturb-seq/$dataset_id.metadata.json" \
-    "gs://perturbation-catalogue-release/$RELEASE_VERSION_PREFIX/perturb-seq/$dataset_id.metadata.json"
+    "gs://perturbation-catalogue-release/$GCS_RELEASE_PREFIX/perturb-seq/$dataset_id.metadata.json"
 done < <(jq -r '.datasets[].dataset_id' "$MANIFEST")
 gcloud storage rm --recursive "gs://$CLOUD_TMP_BUCKET/$METADATA_PREFIX/**"
 ```

@@ -4,9 +4,10 @@ import io
 import os
 import json
 from collections import defaultdict
-from datetime import timedelta
 from typing import Any, Dict, List, Literal, Optional, Tuple
+from urllib.parse import quote
 
+import aiohttp
 import asyncpg
 from elasticsearch.helpers import async_scan
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -25,7 +26,7 @@ router = APIRouter()
 ES_INDEX_SET = os.getenv("ES_INDEX_SET", "")
 ES_TARGET_SUMMARY = f"target-summary{ES_INDEX_SET}"
 ES_DATASET_SUMMARY = f"dataset-summary{ES_INDEX_SET}"
-RELEASE_BUCKET = os.getenv("RELEASE_BUCKET")
+RELEASE_BASE_URL = "https://ftp.ebi.ac.uk/pub/databases/PerturbationCatalogue/releases"
 RELEASE_MODALITIES = {
     "crispr-screen": "crispr",
     "perturb-seq": "perturb-seq",
@@ -1438,7 +1439,7 @@ async def download_dataset_perturb_seq_gsea(
     if download_format not in GSEA_RELEASE_FORMATS:
         raise HTTPException(status_code=400, detail="format must be parquet or csv.gz")
     return RedirectResponse(
-        _release_signed_url(
+        await _release_download_url(
             "perturb-seq", dataset_id, download_format, artifact="gsea"
         ),
         status_code=307,
@@ -1549,72 +1550,42 @@ async def _stream_dataset_csv(
         yield output.getvalue().encode()
 
 
-def _release_signed_url(
+async def _release_download_url(
     modality: MODALITIES,
     dataset_id: str,
     download_format: str,
     artifact: Optional[str] = None,
 ) -> str:
-    import google.auth
-    from google.auth.transport.requests import Request as GoogleAuthRequest
-    from google.cloud import storage
-
-    release_bucket = os.getenv("RELEASE_BUCKET") or RELEASE_BUCKET
-    if not release_bucket:
+    version_prefix = os.getenv("RELEASE_VERSION_PREFIX", "").strip("/")
+    if not version_prefix:
         raise HTTPException(
             status_code=503, detail="Release downloads are not configured"
         )
 
-    try:
-        credentials, project = google.auth.default()
-        if not credentials.valid:
-            credentials.refresh(GoogleAuthRequest())
-        client = storage.Client(credentials=credentials, project=project)
-        service_account = getattr(
-            credentials, "service_account_email", None
-        ) or getattr(credentials, "signer_email", None)
-        if not service_account or service_account == "default":
-            project_service_account = client.get_service_account_email(project=project)
-            project_number = project_service_account.removeprefix("service-").split(
-                "@", 1
-            )[0]
-            service_account = f"{project_number}-compute@developer.gserviceaccount.com"
-    except Exception as exc:
-        raise HTTPException(
-            status_code=503, detail="Release signing is unavailable"
-        ) from exc
-    if not service_account:
-        raise HTTPException(status_code=503, detail="Release signing is not configured")
-
-    bucket_name = release_bucket.removeprefix("gs://").rstrip("/")
-    version_prefix = os.getenv("RELEASE_VERSION_PREFIX", "").strip("/")
     file_format = (
         GSEA_RELEASE_FORMATS[download_format]
         if artifact == "gsea"
         else RELEASE_FORMATS[download_format]
     )
-    object_name = f"{RELEASE_MODALITIES[modality]}/{dataset_id}.{file_format}"
-    if version_prefix:
-        object_name = f"{version_prefix}/{object_name}"
+    filename = quote(f"{dataset_id}.{file_format}", safe="")
+    url = (
+        f"{RELEASE_BASE_URL}/{quote(version_prefix, safe='')}/"
+        f"{RELEASE_MODALITIES[modality]}/{filename}"
+    )
     try:
-        blob = client.bucket(bucket_name).blob(object_name)
-        if not blob.exists():
-            raise HTTPException(status_code=404, detail="Release artifact not found")
-        filename = f"{modality}_{dataset_id}.{file_format}".replace('"', "")
-        return blob.generate_signed_url(
-            version="v4",
-            expiration=timedelta(days=7),
-            method="GET",
-            service_account_email=service_account,
-            access_token=credentials.token,
-            response_disposition=f'attachment; filename="{filename}"',
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:
+        async with aiohttp.request(
+            "HEAD", url, timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False
+        ) as response:
+            status = response.status
+    except (aiohttp.ClientError, TimeoutError) as exc:
         raise HTTPException(
             status_code=503, detail="Release artifact is unavailable"
         ) from exc
+    if status == 404:
+        raise HTTPException(status_code=404, detail="Release artifact not found")
+    if status != 200:
+        raise HTTPException(status_code=503, detail="Release artifact is unavailable")
+    return url
 
 
 @router.get("/v1/{modality}/download")
@@ -1740,8 +1711,8 @@ async def download_dataset_data(
             status_code=400, detail="Unsupported download format for this modality"
         )
     if set(request.query_params).issubset({"format"}) and limit is None and offset == 0:
-        signed_url = _release_signed_url(modality, dataset_id, download_format)
-        return RedirectResponse(signed_url, status_code=307)
+        url = await _release_download_url(modality, dataset_id, download_format)
+        return RedirectResponse(url, status_code=307)
     if download_format != "csv.gz":
         raise HTTPException(
             status_code=400,

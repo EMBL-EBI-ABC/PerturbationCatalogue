@@ -253,10 +253,10 @@ in a Flex pool. The filenames are `<dataset_id>.h5ad` (unfiltered) and
 The upload task runs outside Singularity and requires authenticated `gcloud`
 on the execution host with write access to that prefix. GCloud performs
 resumable, checksum-verified uploads directly from the processing filesystem;
-upload errors fail the workflow. Set the BE's `RELEASE_BUCKET` and
-`RELEASE_VERSION_PREFIX` to the same bucket/version. Reprocessed Perturb-seq
-pages expose both files through the existing signed-download endpoint using
-`format=h5ad` and `format=filtered.h5ad`.
+upload errors fail the workflow. Include these objects when publishing the
+reviewed release tree to the public FTP service. Reprocessed Perturb-seq
+pages link to both files through the download endpoint using `format=h5ad`
+and `format=filtered.h5ad`.
 
 ## Publish DEA/GSEA results to BigQuery
 
