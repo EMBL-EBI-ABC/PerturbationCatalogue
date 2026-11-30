@@ -122,6 +122,25 @@ def get_landing_page_summary(
         return None, error_message
 
 
+def fetch_release() -> Optional[Dict[str, str]]:
+    """Fetch the active release from the backend."""
+    try:
+        response = requests.get(f"{BACKEND_URL}/release", timeout=3)
+        response.raise_for_status()
+        release = response.json()
+    except requests.exceptions.RequestException:
+        return None
+    if (
+        isinstance(release, dict)
+        and isinstance(release.get("version"), str)
+        and release["version"]
+        and isinstance(release.get("download_url"), str)
+        and release["download_url"].startswith("https://")
+    ):
+        return release
+    return None
+
+
 # Helper function to fetch data from backend
 def fetch_search_results(
     query: Optional[str] = None,
