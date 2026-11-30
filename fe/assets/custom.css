@@ -56,7 +56,14 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 2rem;
+    flex-wrap: wrap;
+    gap: 0.75rem 2rem;
+}
+
+.header-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
 }
 
 .header-logo-img {
@@ -65,10 +72,26 @@ body {
     display: block;
 }
 
+.header-release {
+    background: #eef6f2;
+    border: 1px solid #d5e8df;
+    border-radius: 1rem;
+    color: #0a5032;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    white-space: nowrap;
+}
+
+.header-release:empty {
+    display: none;
+}
+
 .header-links {
     display: flex;
     align-items: center;
-    gap: 1.5rem;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
 }
 
 .header-link {
@@ -344,6 +367,10 @@ body {
 
 /* Additional mobile improvements for very small screens */
 @media (max-width: 480px) {
+    .header-logo-img {
+        height: 42px;
+    }
+
     .banner-title {
         font-size: 1.5rem !important;
     }

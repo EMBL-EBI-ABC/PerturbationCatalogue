@@ -128,10 +128,15 @@ def test_full_release_download_redirects_to_ftp(ftp_head):
     assert response.status_code == 307
     assert response.headers["location"] == url
     assert ftp_head.call_args.args == ("HEAD", url)
+    assert data_query.get_release() == {
+        "version": "2026.11",
+        "download_url": url.split("mave/", 1)[0],
+    }
 
 
 def test_release_download_requires_a_version(monkeypatch, ftp_head):
     monkeypatch.delenv("RELEASE_VERSION_PREFIX", raising=False)
+    assert data_query.get_release() == {"version": None, "download_url": None}
     with pytest.raises(data_query.HTTPException) as error:
         asyncio.run(
             data_query._release_download_url("perturb-seq", DATASET_ID, "parquet")

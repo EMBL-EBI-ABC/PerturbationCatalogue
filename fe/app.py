@@ -1,10 +1,11 @@
 import dash
-from dash import html
+from dash import Input, Output, html
 import dash_bootstrap_components as dbc
 import os
 
 import cookie_banner
 import google_analytics
+from utils import fetch_release
 
 # Initialise the app.
 app = dash.Dash(
@@ -19,7 +20,7 @@ app = dash.Dash(
 )
 
 # Import pages to ensure they are registered
-from pages import api, about, dataset, targets, datasets
+from pages import api, about, data_download, dataset, targets, datasets
 
 cookie_banner.register_callbacks(app)
 
@@ -37,15 +38,19 @@ app.layout = html.Div(
         html.Header(
             dbc.Container(
                 [
-                    html.A(
+                    html.Div(
                         [
-                            html.Img(
-                                src="/perturbation-catalogue/assets/2026-Final-Perturbation-Catalogue-Logo.png",
-                                alt="Perturbation Catalogue logo",
-                                className="header-logo-img",
-                            )
+                            html.A(
+                                html.Img(
+                                    src="/perturbation-catalogue/assets/2026-Final-Perturbation-Catalogue-Logo.png",
+                                    alt="Perturbation Catalogue logo",
+                                    className="header-logo-img",
+                                ),
+                                href="/perturbation-catalogue/",
+                            ),
+                            html.Span(id="release-version", className="header-release"),
                         ],
-                        href="/perturbation-catalogue/",
+                        className="header-brand",
                     ),
                     html.Nav(
                         [
@@ -57,6 +62,11 @@ app.layout = html.Div(
                             html.A(
                                 "Datasets",
                                 href="/perturbation-catalogue/datasets",
+                                className="header-link",
+                            ),
+                            html.A(
+                                "Data download",
+                                href="/perturbation-catalogue/data-download",
                                 className="header-link",
                             ),
                             html.A(
@@ -134,6 +144,13 @@ app.layout = html.Div(
     ],
     className="app-shell",
 )
+
+
+@app.callback(Output("release-version", "children"), Input("release-version", "id"))
+def show_release_version(_):
+    release = fetch_release()
+    return f"Release {release['version']}" if release else None
+
 
 # Expose the server variable for Gunicorn.
 server = app.server

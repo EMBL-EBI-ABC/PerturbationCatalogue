@@ -9,6 +9,7 @@ import dash
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 app = dash.Dash(__name__, use_pages=True, pages_folder="")
+from pages.data_download import layout as download_page
 from pages.dataset import render_dataset
 
 
@@ -52,6 +53,23 @@ class DatasetDownloadsTest(unittest.TestCase):
                 self.assertEqual(
                     data_links[0].children.children[-1], f"Download {label} (Parquet)"
                 )
+
+    def test_mirror_command_uses_the_backend_release(self):
+        directory = (
+            "ftp.ebi.ac.uk/pub/databases/PerturbationCatalogue/releases/2042.03/"
+        )
+        release = {"version": "2042.03", "download_url": f"https://{directory}"}
+        with patch("pages.data_download.fetch_release", return_value=release):
+            heading, _, command, _, link = download_page().children.children.children
+        self.assertEqual(heading.children, "Data download")
+        self.assertIn(f"rsync://{directory}", command.children.children)
+        self.assertIn("./PerturbationCatalogue-2042.03/", command.children.children)
+        self.assertEqual(link.href, release["download_url"])
+
+    def test_mirror_is_unavailable_without_a_release(self):
+        with patch("pages.data_download.fetch_release", return_value=None):
+            _, message = download_page().children.children.children
+        self.assertIn("unavailable", message.children)
 
 
 if __name__ == "__main__":

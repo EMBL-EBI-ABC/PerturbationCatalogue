@@ -1550,14 +1550,32 @@ async def _stream_dataset_csv(
         yield output.getvalue().encode()
 
 
+def _release_version() -> str:
+    return os.getenv("RELEASE_VERSION_PREFIX", "").strip("/")
+
+
+def _release_directory_url(version: str) -> str:
+    return f"{RELEASE_BASE_URL}/{quote(version, safe='')}/"
+
+
+@router.get("/release")
+def get_release() -> dict[str, Optional[str]]:
+    """Return the active release version and its public FTP directory."""
+    version = _release_version()
+    return {
+        "version": version or None,
+        "download_url": _release_directory_url(version) if version else None,
+    }
+
+
 async def _release_download_url(
     modality: MODALITIES,
     dataset_id: str,
     download_format: str,
     artifact: Optional[str] = None,
 ) -> str:
-    version_prefix = os.getenv("RELEASE_VERSION_PREFIX", "").strip("/")
-    if not version_prefix:
+    version = _release_version()
+    if not version:
         raise HTTPException(
             status_code=503, detail="Release downloads are not configured"
         )
@@ -1568,10 +1586,7 @@ async def _release_download_url(
         else RELEASE_FORMATS[download_format]
     )
     filename = quote(f"{dataset_id}.{file_format}", safe="")
-    url = (
-        f"{RELEASE_BASE_URL}/{quote(version_prefix, safe='')}/"
-        f"{RELEASE_MODALITIES[modality]}/{filename}"
-    )
+    url = f"{_release_directory_url(version)}{RELEASE_MODALITIES[modality]}/{filename}"
     try:
         async with aiohttp.request(
             "HEAD", url, timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False
