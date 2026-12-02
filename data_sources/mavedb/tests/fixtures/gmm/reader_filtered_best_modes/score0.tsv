@@ -1,0 +1,5 @@
+model	top_model	score_urn	hgvs_nt	hgvs_pro	s	w	mode_density	mode_sd
+del	TRUE	urn:fixture:gmm-deterministic	c.1A>G	p.Lys1Arg	-2.2	0.16528853737229857	del	ko
+ko	FALSE	urn:fixture:gmm-deterministic	c.1A>G	p.Lys1Arg	-2.2	0.10451727073306229	ko	ko
+neut	FALSE	urn:fixture:gmm-deterministic	c.1A>G	p.Lys1Arg	-2.2	0.3634710202175989	del	del
+pos	FALSE	urn:fixture:gmm-deterministic	c.1A>G	p.Lys1Arg	-2.2	0.1895033375459996	del	ko

@@ -1,0 +1,2 @@
+score_urn	model	elpd_diff	se_diff	elpd_loo	se_elpd_loo	p_loo	se_p_loo	looic	se_looic
+urn:fixture:gmm-deterministic	flexible	NA	NA	-6.431929372348415	0.49984412852846943	0.06315676485943644	7.118580623382953e-5	12.86385874469683	0.9996882570569389

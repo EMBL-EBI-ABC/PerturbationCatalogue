@@ -13,7 +13,7 @@ import pytest
 from data_sources.mavedb.scripts import generate_tables as tables
 from data_sources.mavedb.scripts import process_mavedb as processing
 
-FIXTURE = Path(__file__).resolve().parents[1] / "assets/processing-smoke"
+FIXTURE = Path(__file__).resolve().parents[2] / "pipeline/assets/processing-smoke"
 
 
 @pytest.fixture

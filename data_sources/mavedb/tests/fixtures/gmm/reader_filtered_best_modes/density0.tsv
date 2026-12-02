@@ -1,0 +1,5 @@
+score_urn	model	top_model	mode	name	x	density	scaled_density
+urn:fixture:gmm-deterministic	del	TRUE	ko	w	0.001	0.001123662838077361	3.912393331106405e-4
+urn:fixture:gmm-deterministic	ko	FALSE	ko	w	0.001	0.17416773990199091	0.06717278396176533
+urn:fixture:gmm-deterministic	neut	FALSE	ko	w	0.001	0.001123662838077361	4.912929837023538e-4
+urn:fixture:gmm-deterministic	pos	FALSE	ko	w	0.001	0.001123662838077361	3.912393331106405e-4

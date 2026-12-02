@@ -2,7 +2,7 @@
 
 Run from the repository root:
     MAVEDB_NEXTFLOW_INTEGRATION=1 .venv/bin/python -m pytest \
-        data_sources/mavedb/pipeline/tests/nextflow_reuse_tests.py -q
+        data_sources/mavedb/tests/pipeline -q
 
 Only bounded fixtures are processed; fitted tables are synthetic contract data.
 These tests never fit GMMs or download references. Work, logs and published
@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import zipfile
 
 import pytest
@@ -35,7 +36,7 @@ class OfflinePipeline:
     def __init__(self, root: Path, *, processed: Path | None = None):
         self.root = root
         self.processed = processed
-        self.python = REPO / ".venv/bin/python"
+        self.python = Path(sys.executable)
         self.work = root / "disposable work"
         self.output = root / "saved analysis"
         self.archive = root / "source fixture.zip"
@@ -215,7 +216,7 @@ def test_optional_basic_qc_reuses_completed_source_stages(tmp_path: Path) -> Non
 def _gmm_params(pipeline: OfflinePipeline) -> dict:
     return {
         "outdir": str(pipeline.output),
-        "python": str(REPO / ".venv/bin/python"),
+        "python": sys.executable,
         "archive": None,
         "zenodo_url": "https://example.invalid/no-download.zip",
         "archive_sha256": None,
@@ -423,7 +424,7 @@ def test_policy_failure_preserves_reason_in_nextflow_log(
     stub.write_text(
         'import sys\nsys.stderr.write("MaveDB pipeline: specific cache validation reason\\n")\nsys.exit(1)\n'
     )
-    engine = f"[python: {json.dumps(str(REPO / '.venv/bin/python'))}, runtime: {json.dumps(str(stub))}]"
+    engine = f"[python: {json.dumps(sys.executable)}, runtime: {json.dumps(str(stub))}]"
     invocation = (
         f"MavedbCache.call({engine}, ['resolve'], [:])"
         if operation == "call"
@@ -452,7 +453,7 @@ def test_policy_stderr_does_not_corrupt_successful_json(tmp_path: Path) -> None:
     stub.write_text(
         'import sys\nsys.stderr.write("INFO: reuse diagnostic\\n")\nprint(\'{"status":"completed"}\')\n'
     )
-    engine = f"[python: {json.dumps(str(REPO / '.venv/bin/python'))}, runtime: {json.dumps(str(stub))}]"
+    engine = f"[python: {json.dumps(sys.executable)}, runtime: {json.dumps(str(stub))}]"
     script = tmp_path / "main.nf"
     script.write_text(
         "workflow {\n    def response = MavedbCache.call("

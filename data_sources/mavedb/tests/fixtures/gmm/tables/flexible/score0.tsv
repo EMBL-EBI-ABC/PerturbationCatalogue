@@ -1,0 +1,9 @@
+score_urn	hgvs_nt	hgvs_pro	s	w	mode_density	mode_sd	model	top_model
+urn:fixture:gmm-deterministic	c.1A>G	p.Lys1Arg	-2.2	0.1895033375459996	ko	ko	flexible	TRUE
+urn:fixture:gmm-deterministic	NA	p.Lys1Arg	-1.1	0.4936924139896632	del	del	flexible	TRUE
+urn:fixture:gmm-deterministic	c.2G>A	p.Gly2=	-0.3	0.858279664146493	neut	neut	flexible	TRUE
+urn:fixture:gmm-deterministic	NA	p.Gly2Ter	-0.3	0.858279664146493	neut	neut	flexible	TRUE
+urn:fixture:gmm-deterministic	c.4T>C	p.=	0.25	1.1417203358535069	neut	neut	flexible	TRUE
+urn:fixture:gmm-deterministic	c.5G>A	p.Val4Gly	0.85	1.4251684807938416	pos	pos	flexible	TRUE
+urn:fixture:gmm-deterministic	c.6C>T	p.Val4Gly	1.6	1.6874546312843501	pos	pos	flexible	TRUE
+urn:fixture:gmm-deterministic	NA	p.Gln5Arg	2.2	1.8192120178236828	pos	pos	flexible	TRUE

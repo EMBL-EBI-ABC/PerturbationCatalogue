@@ -14,7 +14,7 @@ from data_sources.mavedb.analysis._gmm_pipeline import (
     file_identity,
     write_json,
 )
-from data_sources.mavedb.pipeline.tests.nextflow_reuse_tests import (
+from data_sources.mavedb.tests.pipeline.nextflow_reuse_tests import (
     OfflinePipeline,
     PIPELINE,
     _fake_batches,

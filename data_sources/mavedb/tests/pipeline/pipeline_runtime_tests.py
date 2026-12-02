@@ -14,7 +14,7 @@ from unittest.mock import patch
 from data_sources.mavedb.scripts import pipeline_runtime as runtime
 from data_sources.mavedb.scripts._pipeline_cache import CacheError, ResultStore
 
-ASSETS = Path(__file__).resolve().parents[1] / "assets"
+ASSETS = Path(__file__).resolve().parents[2] / "pipeline/assets"
 
 
 class PipelineRuntimeTests(unittest.TestCase):

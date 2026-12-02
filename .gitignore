@@ -8,6 +8,7 @@ fe/env
 *.log
 data_sources/perturb-seq/pipeline/perturb_seq.sif
 __pycache__
+.pytest_cache/
 data_exploration/CRISPR/supplementary/temp
 data_exploration/MaveDB/Dump
 data_exploration/MaveDB/csv
@@ -32,4 +33,3 @@ data_sources/mavedb/references/
 # Nextflow launch metadata; task work and published outputs are ignored above.
 .nextflow/
 .nextflow.log*
-data_sources/mavedb/tests/

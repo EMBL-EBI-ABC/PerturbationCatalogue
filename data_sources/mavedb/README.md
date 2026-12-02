@@ -80,6 +80,22 @@ nextflow run data_sources/mavedb/pipeline -profile local \
 
 Nextflow reuses compatible upstream results. See all [rerun selectors](pipeline/README.md#reusing-results-and-explicit-regeneration).
 
+## Tests
+
+Run the component and pipeline tests from the repository root with pytest
+installed in the project environment.
+
+```bash
+.venv/bin/python -m pytest data_sources/mavedb/tests
+```
+
+The offline Nextflow integration tests require Nextflow and Java. Enable them
+with `MAVEDB_NEXTFLOW_INTEGRATION=1`.
+
+```bash
+MAVEDB_NEXTFLOW_INTEGRATION=1 .venv/bin/python -m pytest data_sources/mavedb/tests/pipeline
+```
+
 ## Background
 
 MaveDB data can be downloaded from Zenodo and is licensed under CC0.

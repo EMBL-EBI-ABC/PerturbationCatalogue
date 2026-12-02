@@ -21,7 +21,7 @@ from data_sources.mavedb.analysis._gmm_batch import (
 )
 from data_sources.mavedb.scripts import fit_gmm_batch as cli
 
-FIXTURE = Path(__file__).resolve().parents[1] / "assets/gmm-smoke"
+FIXTURE = Path(__file__).resolve().parents[2] / "pipeline/assets/gmm-smoke"
 
 
 class GmmPipelineTests(unittest.TestCase):
