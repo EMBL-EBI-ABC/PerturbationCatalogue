@@ -160,6 +160,7 @@ def completed_run(tmp_path: Path) -> Path:
             (FITTED_ID, "Protein A", "P12345", 9606, 12, "A", "stop", 0.2, 1, "NA"),
             (FAILED_ID, "Protein A", "P12345", 9606, 11, "A", "V", 0.1, 1, "NA"),
             (EXCLUDED_ID, "Protein A", "P12345", 9606, 11, "A", "V", 4.0, 1, "NA"),
+            (EXCLUDED_ID, "Protein A", "P12345", 9606, 11, "A", "V", 4.0, 1, "NA"),
             (EXCLUDED_ID, "Protein B", "Q12345", 9606, 11, "A", "V", 5.0, 1, "NA"),
         ],
     )
@@ -258,6 +259,20 @@ def test_standalone_exports_saved_artifacts(completed_run: Path) -> None:
     assert score_sets[FITTED_ID]["completeness_missense"] == 0.5
     assert score_sets[FITTED_ID]["residue_agreement_fraction"] == 1.0
     assert len(variants) == 5
+    repeated = next(
+        row
+        for row in variants
+        if row["dataset_id"] == EXCLUDED_ID and row["target_name"] == "Protein A"
+    )
+    assert (
+        repeated["original_score"],
+        repeated["original_n"],
+        repeated["original_sd"],
+    ) == (
+        4.0,
+        1,
+        None,
+    )
     fitted = next(
         row
         for row in variants
@@ -290,6 +305,23 @@ def test_standalone_exports_saved_artifacts(completed_run: Path) -> None:
         **file_identity(output / export.VARIANTS),
     }
     assert export.export_portal(completed_run) == output
+
+
+def test_conflicting_original_cells_are_rejected(completed_run: Path) -> None:
+    singles = completed_run / "tables/maves/singles.tsv"
+    with singles.open("a", newline="", encoding="utf-8") as stream:
+        csv.writer(stream, delimiter="\t").writerow(
+            (EXCLUDED_ID, "Protein A", "P12345", 9606, 11, "A", "V", 9.0, 1, "NA")
+        )
+    completion = completed_run / "tables/completion.json"
+    saved = json.loads(completion.read_text())
+    saved["outputs"]["maves/singles.tsv"] = file_identity(singles)
+    write_json(completion, saved)
+    with pytest.raises(
+        ValueError, match=f"Conflicting original scores for {EXCLUDED_ID}"
+    ):
+        export.export_portal(completed_run)
+    assert not (completed_run / "portal_export").exists()
 
 
 def test_changed_input_preserves_previous_export(completed_run: Path) -> None:

@@ -681,7 +681,9 @@ The files are published together under `<outdir>/portal_export/`.
 | `mave_variant_scores.parquet` | One row per `dataset_id`, `target_key`, `position`, `wt` and `mut`. Includes the original mean, count and sample SD, the mean and count of selected-model fitted scores, and optional residue checks. The target key encodes the original target name, UniProt accession and taxon. |
 | `manifest.json` | Export schema version, input identities, model profile and family, and output row counts and hashes. |
 
-The original matrix defines the exported cells. A cell without a fitted score
+The original matrix defines the exported cells. Repeated cells with identical
+original scores, counts and SDs are exported once. Conflicting values for the
+same cell stop the export. A cell without a fitted score
 has a null fitted mean and a fitted count of zero. Matrix positions use the
 canonical singles coordinates. A residue check's effective position remains a
 separate column so a proposed offset correction can be displayed explicitly.

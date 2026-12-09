@@ -509,6 +509,33 @@ def _residue_rows(path: Path, dataset_ids: set[str]) -> Iterator[tuple]:
         )
 
 
+def _insert_original(connection: sqlite3.Connection, rows: Iterable[tuple]) -> None:
+    # Several source targets can emit the same matrix cell. Keep its measured
+    # statistics once, and report conflicting values for the same portal key.
+    insert = """
+        INSERT INTO original VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (dataset_id, target_key, position, wt, mut) DO NOTHING
+    """
+    for row in rows:
+        if connection.execute(insert, row).rowcount:
+            continue
+        dataset_id, target_key, _, _, _, position, wt, mut, score, count, sd = row
+        existing = connection.execute(
+            """
+            SELECT score, n, sd FROM original
+            WHERE dataset_id = ? AND target_key = ? AND position = ?
+                  AND wt = ? AND mut = ?
+            """,
+            (dataset_id, target_key, position, wt, mut),
+        ).fetchone()
+        if existing != (score, count, sd):
+            raise ValueError(
+                f"Conflicting original scores for {dataset_id}, "
+                f"target {target_key}, position {position}, {wt}>{mut}: "
+                f"{existing} differs from {(score, count, sd)} (score, n, sd)"
+            )
+
+
 def _write_variants(
     staging: Path,
     paths: dict[str, Path],
@@ -518,11 +545,8 @@ def _write_variants(
     with closing(sqlite3.connect(staging.parent / "matrix.sqlite3")) as connection:
         connection.executescript(CREATE_STAGING)
         with connection:
+            _insert_original(connection, _original_rows(paths["original"], metadata))
             try:
-                connection.executemany(
-                    "INSERT INTO original VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    _original_rows(paths["original"], metadata),
-                )
                 connection.executemany(
                     "INSERT INTO fitted VALUES (?, ?, ?, ?, ?, ?)",
                     _fitted_rows(paths["fitted"], metadata, diagnostics),
@@ -534,7 +558,7 @@ def _write_variants(
                     )
             except sqlite3.IntegrityError as error:
                 raise ValueError(
-                    f"Duplicate matrix, fitted observation, or residue key: {error}"
+                    f"Duplicate fitted observation or residue key: {error}"
                 ) from error
         ambiguous = connection.execute("""
             SELECT o.dataset_id FROM original o
