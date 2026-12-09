@@ -7,15 +7,18 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 import pyarrow.parquet as pq
 import pytest
 
-from data_sources.mavedb.analysis._gmm_pipeline import write_json
+from data_sources.mavedb.analysis._gmm_pipeline import collect_batches, write_json
 from data_sources.mavedb.scripts import portal_export as export
 from data_sources.mavedb.scripts._pipeline_cache import file_identity
+from data_sources.mavedb.scripts.package_gmm_outputs import package_outputs
 from data_sources.mavedb.tests.pipeline.nextflow_reuse_tests import (
     OfflinePipeline,
+    _fake_batches,
     pytestmark as nextflow_required,
 )
 
@@ -45,62 +48,68 @@ def _tsv(path: Path, columns: tuple[str, ...], rows: list[tuple]) -> Path:
 def _gmm_artifacts(
     root: Path, diagnostics: list[tuple], fitted: list[tuple], exclusions: list[tuple]
 ) -> None:
-    gmm = root / "gmm"
-    plan = gmm / "batch_plan.json"
-    write_json(
-        plan,
-        {
-            "schema_version": 1,
-            "status": "batch_plan",
-            "configuration": {
-                "profile": "production",
-                "model": "modes",
-                "input_format": "catalogue",
+    with TemporaryDirectory(dir=root) as temporary:
+        workspace = Path(temporary)
+        plan = workspace / "batch_plan.json"
+        write_json(
+            plan,
+            {
+                "schema_version": 1,
+                "status": "batch_plan",
+                "configuration": {
+                    "profile": "production",
+                    "model": "modes",
+                    "input_format": "catalogue",
+                },
+                "inputs": {
+                    key: file_identity(root / f"processed/{key}.tsv")
+                    for key in ("scores", "metadata")
+                },
+                "batch_count": len(diagnostics),
+                "assignments": [
+                    [index, row[0], row[4]] for index, row in enumerate(diagnostics, 1)
+                ],
             },
-            "inputs": {
-                key: file_identity(root / f"processed/{key}.tsv")
-                for key in ("scores", "metadata")
-            },
-            "batch_count": len(diagnostics),
-            "assignments": [
-                [index, row[0], row[4]] for index, row in enumerate(diagnostics, 1)
-            ],
-        },
-    )
-    merged = gmm / "maves/modes/merged"
-    files = [
-        _tsv(
-            merged / "score.tsv",
-            ("score_urn", "source_row", "hgvs_pro", "w", "model", "top_model"),
-            fitted,
-        ),
-        _tsv(
-            merged / "qc/study_diagnostics.tsv",
-            (
-                "study_id",
-                "success",
-                "top_model",
-                *export.FIT_COUNTS,
-                "failure_reason",
-                "candidate_warnings",
-            ),
-            diagnostics,
-        ),
-        _tsv(
-            merged / "qc/eligibility.tsv", ("study_id", "reason", "details"), exclusions
-        ),
-    ]
-    write_json(
-        gmm / "completion.json",
-        {
-            "schema_version": 1,
-            "status": "completed",
-            "plan": file_identity(plan),
-            "merged_outputs": {
-                path.relative_to(gmm).as_posix(): file_identity(path) for path in files
-            },
-        },
-    )
+        )
+        batches = _fake_batches(workspace / "fit", plan)
+        for batch, diagnostic in zip(batches, diagnostics, strict=True):
+            receipt = batch / "summary.json"
+            record = json.loads(receipt.read_text())
+            study_id, success, *_ = diagnostic
+            scores = [row for row in fitted if row[0] == study_id]
+            tables = {
+                "scores": (
+                    ("score_urn", "source_row", "hgvs_pro", "w", "model", "top_model"),
+                    scores,
+                ),
+                "study_diagnostics": (
+                    (
+                        "study_id",
+                        "success",
+                        "top_model",
+                        *export.FIT_COUNTS,
+                        "failure_reason",
+                        "candidate_warnings",
+                    ),
+                    [diagnostic],
+                ),
+                "eligibility": (("study_id", "reason", "details"), exclusions),
+            }
+            for name, (columns, rows) in tables.items():
+                identity = record["outputs"][name]
+                path = _tsv(batch / identity["path"], columns, rows)
+                identity.update(file_identity(path))
+            failed = success == "FALSE"
+            record.update(
+                status="study_failures" if failed else "completed",
+                successful_study_count=int(not failed),
+                failed_study_count=int(failed),
+                score_rows_written=len(scores),
+            )
+            write_json(receipt, record)
+        collected = workspace / "collected"
+        collect_batches(plan, batches, collected)
+        package_outputs(collected, root / "gmm")
 
 
 @pytest.fixture
@@ -176,7 +185,7 @@ def completed_run(tmp_path: Path) -> Path:
             (FITTED_ID, 1, "p.Ala1Val", 7.0, "del", "FALSE"),
             (FAILED_ID, 1, "p.Ala1Val", "NA", "NA", "NA"),
         ],
-        [excluded, excluded],
+        [excluded],
     )
     res = tmp_path / "residue_check"
     paths = [
@@ -216,6 +225,9 @@ def completed_run(tmp_path: Path) -> Path:
 
 
 def test_standalone_exports_saved_artifacts(completed_run: Path) -> None:
+    completion = json.loads((completed_run / "gmm/completion.json").read_text())
+    assert completion["status"] == "study_failures"
+    assert completion["failed_study_count"] == 1
     inputs = {
         path: file_identity(path) for path in completed_run.rglob("*") if path.is_file()
     }

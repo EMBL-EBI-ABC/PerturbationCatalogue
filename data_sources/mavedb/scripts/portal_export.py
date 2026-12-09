@@ -252,8 +252,15 @@ def _load_sources(root: Path) -> tuple[dict[str, Path], dict[str, Any], dict[str
         plan["inputs"]["scores"],
     )
     gmm = _manifest(add("gmm", "gmm/completion.json"))
-    if gmm.get("schema_version") != 1 or gmm.get("status") != "completed":
-        raise ValueError("The GMM bundle has no supported completion record")
+    # The collector verifies every planned batch before publishing either status.
+    if gmm.get("schema_version") != 1 or gmm.get("status") not in (
+        "completed",
+        "study_failures",
+    ):
+        raise ValueError(
+            f"Unsupported GMM completion record in {paths['gmm']}: "
+            f"schema_version={gmm.get('schema_version')!r}, status={gmm.get('status')!r}"
+        )
     _check_identity("GMM completion plan", inputs["gmm/batch_plan.json"], gmm["plan"])
     merged = model_output_root(plan) / "merged"
     for name, filename in (
