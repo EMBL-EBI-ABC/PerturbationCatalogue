@@ -643,6 +643,50 @@ against the selected prepared references. The stage registers `controls.tsv`,
 `ctrl_roc.tsv`, `clinvar_roc.tsv`, `gwas_roc.tsv`, `auc_summary.tsv`,
 `counts.tsv` and `manifest.json`.
 
+## Export portal tables
+
+### Run with the workflow
+
+After Nextflow verifies and publishes the results, it exports the portal
+tables automatically when completed derived tables and packaged GMM results
+are available. (Enable fitting for a new run with `--run_gmm`.)
+
+Pass `--run_portal_export` to require the export and get an error if a
+required artifact is missing. Pass `--run_portal_export false` to disable it.
+
+### Export a completed run on its own
+
+Run the exporter directly against a completed output directory from the repository
+root. Use the same Python environment as the workflow.
+
+```bash
+.venv/bin/python data_sources/mavedb/scripts/portal_export.py \
+  --outdir /absolute/path/to/completed-mavedb-run
+```
+
+This command reads the saved artifacts and runs only the export. It needs the
+canonical processing manifest, metadata and scores under `processed/`, the
+completion record and singles table under `tables/`, and the packaged GMM plan,
+completion record, scores, diagnostics and eligibility under `gmm/`. When a
+`residue_check/` result is present, its manifest, detailed checks and summary
+are also used. The exporter verifies that these artifacts describe the same
+processing inputs. Allow temporary disk space in the output directory for the
+on-disk joins and the two Parquet files.
+
+The files are published together under `<outdir>/portal_export/`.
+
+| Output | Contents |
+| --- | --- |
+| `mave_score_sets.parquet` | One row per `dataset_id`, with coverage, coordinate information, fit status, diagnostics and optional residue-check summaries. Fit status is `completed`, `failed`, `excluded` or `not_selected` for the saved GMM plan. |
+| `mave_variant_scores.parquet` | One row per `dataset_id`, `target_key`, `position`, `wt` and `mut`. Includes the original mean, count and sample SD, the mean and count of selected-model fitted scores, and optional residue checks. The target key encodes the original target name, UniProt accession and taxon. |
+| `manifest.json` | Export schema version, input identities, model profile and family, and output row counts and hashes. |
+
+The original matrix defines the exported cells. A cell without a fitted score
+has a null fitted mean and a fitted count of zero. Matrix positions use the
+canonical singles coordinates. A residue check's effective position remains a
+separate column so a proposed offset correction can be displayed explicitly.
+The exporter rechecks the saved inputs before replacing an existing export.
+
 ## UniProt reference-residue check
 
 Processing runs automatically check reference residues when the local ProtVar

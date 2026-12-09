@@ -12,6 +12,7 @@ include { MAVEDB_QC } from './modules/qc'
 include { MAVEDB_REPORTS } from './modules/reports'
 include { MAVEDB_VALIDATION } from './modules/validation'
 include { MAVEDB_RESIDUE_CHECK } from './modules/residue_check'
+include { MAVEDB_PORTAL_EXPORT } from './modules/portal_export'
 
 workflow {
     if (params.help) {
@@ -34,6 +35,9 @@ nextflow run data_sources/mavedb/pipeline -profile local [options]
   --run_qc                 Enable basic QC
   --run_reports            Enable per-study reports and GMM dependencies
   --run_validation         Validate GMM fits against prepared ClinVar/GWAS tables
+  --run_portal_export      Require portal export (default: automatic with tables and GMM results)
+  --run_portal_export false
+                           Disable portal export
   --uniprot_residues PATH   Override the standard ProtVar residue TSV
   --validation_clinvar PATH Imported ClinVar TSV (requires paired GWAS path)
   --validation_gwas PATH   Imported GWAS TSV (requires paired ClinVar path)
@@ -51,6 +55,13 @@ nextflow run data_sources/mavedb/pipeline -profile local [options]
 See pipeline/README.md for all fitting/resource settings and migration.
 '''
     } else {
+        def portalExport = params.run_portal_export?.toString()?.toLowerCase()
+        if (![null, 'true', 'false'].contains(portalExport)) {
+            error '--run_portal_export expects true or false.'
+        }
+        if (params.ingest_only && portalExport == 'true') {
+            error 'Portal export requires completed derived tables and GMM fits.'
+        }
         def root = file(params.outdir).toAbsolutePath()
         java.nio.file.Files.createDirectories(root)
         def engine = [python: file(params.python).toAbsolutePath().toString(),
@@ -122,10 +133,18 @@ See pipeline/README.md for all fitting/resource settings and migration.
                 results = results.mix(MAVEDB_QC.out.result.map { [qc: it.path] })
             }
         }
-        results.collect().map { values ->
+        def published = results.collect().map { values ->
             def paths = [:]
             values.each { paths.putAll(it) }
             MavedbCache.call(engine, ['finish', '--request', engine.request], paths)
-        }.view { 'MaveDB results verified and published.' }
+            def automatic = portalExport == null && !params.ingest_only &&
+                java.nio.file.Files.isRegularFile(root.resolve('tables/completion.json')) &&
+                java.nio.file.Files.isRegularFile(root.resolve('gmm/completion.json'))
+            [engine, root.toString(), portalExport == 'true' || automatic]
+        }
+        def exportJobs = published.filter { it[2] }.map { it.take(2) }
+        MAVEDB_PORTAL_EXPORT(exportJobs)
+        MAVEDB_PORTAL_EXPORT.out.result.view { 'MaveDB results verified and published. Portal export completed.' }
+        published.filter { !it[2] }.view { 'MaveDB results verified and published.' }
     }
 }
