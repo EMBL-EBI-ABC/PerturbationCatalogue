@@ -689,6 +689,31 @@ canonical singles coordinates. A residue check's effective position remains a
 separate column so a proposed offset correction can be displayed explicitly.
 The exporter rechecks the saved inputs before replacing an existing export.
 
+### Recover matrices from older HGVS outputs
+
+For an existing run whose singles table was generated before the HGVS
+accession-prefix fix, regenerate the derived tables into a separate directory.
+Then export using that directory and the original GMM results.
+
+```bash
+outdir=/absolute/path/to/completed-mavedb-run
+tables="$outdir/tables-hgvs"
+
+.venv/bin/python data_sources/mavedb/scripts/generate_tables.py \
+  --input "$outdir/ingest/current" \
+  --processed "$outdir/processed" \
+  --taxonomy "$outdir/references/taxonomy/taxcat.dmp" \
+  --output "$tables"
+
+.venv/bin/python data_sources/mavedb/scripts/portal_export.py \
+  --outdir "$outdir" --tables-dir "$tables"
+```
+
+Use a new directory for the rebuild, or reuse a completed corrected bundle by
+running just the export command. Both commands use the saved canonical files
+and preserve the original GMM fits. For recovered matrices, score-set coverage
+fields in the export still come from the saved canonical metadata.
+
 ## UniProt reference-residue check
 
 Processing runs automatically check reference residues when the local ProtVar

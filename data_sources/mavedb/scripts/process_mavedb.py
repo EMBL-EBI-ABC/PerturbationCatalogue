@@ -91,6 +91,8 @@ AA_3_TO_1["*"] = "stop"
 AMINO_ACIDS = sorted("ACDEFGHIKLMNPQRSTVWY")
 # Use the same residue order in each score, n and sd block.
 MUTATIONS = [*AMINO_ACIDS, "del", "stop"]
+PROTEIN_REFERENCE_PREFIX = re.compile(r"^[^:]+:(?=p\.)")
+NON_SINGLE = re.compile(r"[;?_]|fs\*?[0-9]*$")
 SINGLE_PATTERN = re.compile(
     r"^(?:[^:]+:)?p\.([A-Za-z]+)([0-9]+)(?:delins)?([A-Za-z]+|=|\*)$"
 )
@@ -533,10 +535,8 @@ def with_identity(
 
 def make_singles(scores: pd.DataFrame, metadata: dict[str, object]) -> pd.DataFrame:
     """Collapse replicate single substitutions, synonymous calls and deletions."""
-    hgvs = scores["hgvs_pro"]
-    eligible = ~hgvs.isin(WT_HGVS_CODES) & ~hgvs.str.contains(
-        r"[;?_]|fs\*?[0-9]*$", na=True
-    )
+    hgvs = scores["hgvs_pro"].str.replace(PROTEIN_REFERENCE_PREFIX, "", regex=True)
+    eligible = ~hgvs.isin(WT_HGVS_CODES) & ~hgvs.str.contains(NON_SINGLE, na=True)
     parsed = hgvs[eligible].str.extract(SINGLE_PATTERN)
     parsed.columns = ["wt", "position", "mut"]
     parsed = parsed[parsed["mut"].str.len().le(3).fillna(False)].copy()

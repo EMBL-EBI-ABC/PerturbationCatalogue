@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -13,10 +15,13 @@ import pyarrow.parquet as pq
 import pytest
 
 from data_sources.mavedb.analysis._gmm_pipeline import collect_batches, write_json
+from data_sources.mavedb.scripts import generate_tables
 from data_sources.mavedb.scripts import portal_export as export
+from data_sources.mavedb.scripts import process_mavedb as processing
 from data_sources.mavedb.scripts._pipeline_cache import file_identity
 from data_sources.mavedb.scripts.package_gmm_outputs import package_outputs
 from data_sources.mavedb.tests.pipeline.nextflow_reuse_tests import (
+    FIXTURE,
     OfflinePipeline,
     _fake_batches,
     pytestmark as nextflow_required,
@@ -338,6 +343,104 @@ def test_missing_input_names_the_required_file(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="processed/processing_manifest.json"):
         export.export_portal(tmp_path)
     assert not (tmp_path / "portal_export").exists()
+
+
+def test_rebuilt_tables_recover_prefixed_matrices_from_saved_fits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "ingest/current/mavedb_dump"
+    shutil.copytree(FIXTURE, source)
+    variants = [
+        ("NP_009225.1:p.Ala1Val", 1, 0.5),
+        ("NP_009225.1:p.Ala1Val", 3, 1.5),
+        ("NP_009225.1:p.Ala1_Gly2del", 9, 99.0),
+        ("NP_009225.1:p.=", 9, 99.0),
+    ]
+    with (source / "csv/urn-mavedb-synthetic-a-1.scores.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("accession", "hgvs_nt", "hgvs_pro", "score"))
+        writer.writerows(
+            (f"{FITTED_ID}#{index}", "", hgvs, original)
+            for index, (hgvs, original, _) in enumerate(variants, 1)
+        )
+    ingest = source.parent / "manifest.json"
+    write_json(
+        ingest,
+        {
+            "archive_sha256": "1" * 64,
+            "source": "fixture://export",
+            "counts": {"score_files": 4},
+        },
+    )
+    taxonomy = source / "taxcat.dmp"
+    processed = tmp_path / "processed"
+    with monkeypatch.context() as older:
+        # Recreate the original export, where the filter saw the entire HGVS.
+        older.setattr(processing, "PROTEIN_REFERENCE_PREFIX", re.compile(r"(?!)"))
+        processing.process_mavedb(
+            source,
+            processed,
+            taxonomy_path=taxonomy,
+            ingest_manifest_path=ingest,
+            compatibility_tables=False,
+        )
+        generate_tables.generate_tables(
+            source, processed, taxonomy, tmp_path / "tables"
+        )
+    old_singles = tmp_path / "tables/maves/singles.tsv"
+    assert FITTED_ID not in old_singles.read_text()
+    _gmm_artifacts(
+        tmp_path,
+        [(FITTED_ID, "TRUE", "ko", 4, 4, 4, "NA", "{}")],
+        [
+            (FITTED_ID, index, hgvs, fitted, "ko", "TRUE")
+            for index, (hgvs, _, fitted) in enumerate(variants, 1)
+        ],
+        [],
+    )
+    saved = {
+        path: file_identity(path)
+        for folder in (processed, tmp_path / "gmm", tmp_path / "tables")
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+    rebuilt = tmp_path / "tables-hgvs"
+    generate_tables.generate_tables(source, processed, taxonomy, rebuilt)
+    with pytest.raises(ValueError, match="pass their directory with --tables-dir"):
+        export.export_portal(tmp_path)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(Path(export.__file__)),
+            "--outdir",
+            str(tmp_path),
+            "--tables-dir",
+            str(rebuilt),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    output = tmp_path / "portal_export"
+    rows = [
+        row
+        for row in pq.read_table(output / export.VARIANTS).to_pylist()
+        if row["dataset_id"] == FITTED_ID
+    ]
+    assert len(rows) == 1
+    cell = rows[0]
+    assert (cell["position"], cell["wt"], cell["mut"]) == (1, "A", "V")
+    assert (cell["original_score"], cell["original_n"]) == (2.0, 2)
+    assert (cell["fitted_score"], cell["fitted_n"]) == (1.0, 2)
+    assert {path: file_identity(path) for path in saved} == saved
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["inputs"]["tables-hgvs/maves/singles.tsv"] == file_identity(
+        rebuilt / "maves/singles.tsv"
+    )
 
 
 @nextflow_required

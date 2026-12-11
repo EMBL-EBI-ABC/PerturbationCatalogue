@@ -10,7 +10,6 @@ import json
 import logging
 import math
 from pathlib import Path
-import re
 import shutil
 import sqlite3
 import sys
@@ -31,6 +30,8 @@ from data_sources.mavedb.scripts.process_mavedb import (
     AA_3_TO_1,
     AMINO_ACIDS,
     MUTATIONS,
+    NON_SINGLE,
+    PROTEIN_REFERENCE_PREFIX,
     SINGLE_PATTERN,
     WT_HGVS_CODES,
 )
@@ -40,7 +41,6 @@ SCHEMA_VERSION = 1
 SCORE_SETS = "mave_score_sets.parquet"
 VARIANTS = "mave_variant_scores.parquet"
 BATCH_SIZE = 50_000
-NON_SINGLE = re.compile(r"[;?_]|fs\*?[0-9]*$")
 DATASET_COUNTS = (
     "region_start",
     "region_end",
@@ -204,19 +204,26 @@ def _check_identity(label: str, actual: dict, expected: dict) -> None:
         raise ValueError(f"{label} differs from its recorded pipeline input or output")
 
 
-def _load_sources(root: Path) -> tuple[dict[str, Path], dict[str, Any], dict[str, Any]]:
+def _load_sources(
+    root: Path, tables_dir: Path
+) -> tuple[dict[str, Path], dict[str, Any], dict[str, Any]]:
     paths: dict[str, Path] = {}
     inputs: dict[str, Any] = {}
 
-    def add(name: str, relative: str, expected: dict | None = None) -> Path:
-        path = root / relative
+    def add(name: str, source: str | Path, expected: dict | None = None) -> Path:
+        path = root / source
+        label = (
+            path.relative_to(root).as_posix()
+            if path.is_relative_to(root)
+            else str(path)
+        )
         if not path.is_file():
             raise FileNotFoundError(f"Missing completed pipeline artifact: {path}")
         actual = file_identity(path)
         if expected is not None:
-            _check_identity(relative, actual, expected)
+            _check_identity(label, actual, expected)
         paths[name] = path
-        inputs[relative] = actual
+        inputs[label] = actual
         return path
 
     processing = _manifest(add("processing", "processed/processing_manifest.json"))
@@ -227,7 +234,7 @@ def _load_sources(root: Path) -> tuple[dict[str, Path], dict[str, Any], dict[str
     )
     scores = add("scores", "processed/scores.tsv", processing["outputs"]["scores.tsv"])
 
-    tables = _manifest(add("tables", "tables/completion.json"))
+    tables = _manifest(add("tables", tables_dir / "completion.json"))
     if tables.get("schema_version") != 1 or tables.get("status") != "completed":
         raise ValueError("The derived tables have no supported completion record")
     _check_identity(
@@ -235,7 +242,11 @@ def _load_sources(root: Path) -> tuple[dict[str, Path], dict[str, Any], dict[str
         inputs["processed/processing_manifest.json"],
         tables["processing_manifest"],
     )
-    add("original", "tables/maves/singles.tsv", tables["outputs"]["maves/singles.tsv"])
+    add(
+        "original",
+        tables_dir / "maves/singles.tsv",
+        tables["outputs"]["maves/singles.tsv"],
+    )
 
     plan_path = add("plan", "gmm/batch_plan.json")
     plan = read_plan(plan_path)
@@ -455,7 +466,7 @@ def _fitted_rows(
         source_row = _integer(row["source_row"])
         if source_row is None or source_row < 1:
             raise ValueError(f"Invalid fitted source_row for {dataset_id}")
-        hgvs = row["hgvs_pro"]
+        hgvs = PROTEIN_REFERENCE_PREFIX.sub("", row["hgvs_pro"])
         if hgvs in WT_HGVS_CODES or NON_SINGLE.search(hgvs):
             continue
         match = SINGLE_PATTERN.fullmatch(hgvs)
@@ -598,7 +609,9 @@ def _write_variants(
             != connection.execute("SELECT COUNT(*) FROM fitted").fetchone()[0]
         ):
             raise ValueError(
-                "Some fitted observations could not be aligned to the original matrix"
+                "Some fitted observations could not be aligned to the original matrix. "
+                "If the singles were generated before the HGVS prefix fix, regenerate "
+                "the derived tables and pass their directory with --tables-dir."
             )
         return count
 
@@ -632,7 +645,9 @@ def _publish(staging: Path, destination: Path) -> None:
         shutil.rmtree(backup)
 
 
-def export_portal(outdir: Path, *, pipeline_lock_held: bool = False) -> Path:
+def export_portal(
+    outdir: Path, *, tables_dir: Path | None = None, pipeline_lock_held: bool = False
+) -> Path:
     """Publish an export from finished artifacts, using the existing writer lock."""
     root = Path(outdir).expanduser().resolve()
     if not root.is_dir():
@@ -641,7 +656,10 @@ def export_portal(outdir: Path, *, pipeline_lock_held: bool = False) -> Path:
         )
     lock = nullcontext() if pipeline_lock_held else ResultStore(root).lock()
     with lock:
-        paths, plan, inputs = _load_sources(root)
+        tables = (
+            root / "tables" if tables_dir is None else tables_dir.expanduser().resolve()
+        )
+        paths, plan, inputs = _load_sources(root, tables)
         metadata = _by_dataset(
             paths["metadata"],
             "dataset_id",
@@ -740,12 +758,21 @@ def main(argv: list[str] | None = None) -> int:
         "--outdir", type=Path, required=True, help="Completed Nextflow output directory"
     )
     parser.add_argument(
+        "--tables-dir",
+        type=Path,
+        help="Alternate derived tables from the same canonical run (default: <outdir>/tables)",
+    )
+    parser.add_argument(
         "--pipeline-lock-held", action="store_true", help=argparse.SUPPRESS
     )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
-        export_portal(args.outdir, pipeline_lock_held=args.pipeline_lock_held)
+        export_portal(
+            args.outdir,
+            tables_dir=args.tables_dir,
+            pipeline_lock_held=args.pipeline_lock_held,
+        )
     except (
         OSError,
         ValueError,
