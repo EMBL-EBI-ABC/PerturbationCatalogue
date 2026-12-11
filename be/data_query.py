@@ -1,13 +1,14 @@
 import asyncio
 import csv
 import io
-import os
 import json
+import logging
+import os
 from collections import defaultdict
+from functools import lru_cache
 from typing import Any, Dict, List, Literal, Optional, Tuple
 from urllib.parse import quote
 
-import aiohttp
 import asyncpg
 from elasticsearch.helpers import async_scan
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -21,6 +22,7 @@ db_pools: Dict[str, Any] = {}
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # --- Constants and Mappings ---
 ES_INDEX_SET = os.getenv("ES_INDEX_SET", "")
@@ -1439,7 +1441,7 @@ async def download_dataset_perturb_seq_gsea(
     if download_format not in GSEA_RELEASE_FORMATS:
         raise HTTPException(status_code=400, detail="format must be parquet or csv.gz")
     return RedirectResponse(
-        await _release_download_url(
+        _release_download_url(
             "perturb-seq", dataset_id, download_format, artifact="gsea"
         ),
         status_code=307,
@@ -1568,7 +1570,19 @@ def get_release() -> dict[str, Optional[str]]:
     }
 
 
-async def _release_download_url(
+@lru_cache(maxsize=1)
+def _release_artifact_paths(inventory_path: str, version: str) -> frozenset[str]:
+    with open(inventory_path, encoding="utf-8") as inventory:
+        inventory_version = inventory.readline().strip()
+        paths = frozenset(filter(None, inventory.read().splitlines()))
+    if inventory_version != version or not paths:
+        raise ValueError(
+            f"Expected a nonempty artifact inventory for release {version}"
+        )
+    return paths
+
+
+def _release_download_url(
     modality: MODALITIES,
     dataset_id: str,
     download_format: str,
@@ -1585,22 +1599,20 @@ async def _release_download_url(
         if artifact == "gsea"
         else RELEASE_FORMATS[download_format]
     )
-    filename = quote(f"{dataset_id}.{file_format}", safe="")
-    url = f"{_release_directory_url(version)}{RELEASE_MODALITIES[modality]}/{filename}"
-    try:
-        async with aiohttp.request(
-            "HEAD", url, timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False
-        ) as response:
-            status = response.status
-    except (aiohttp.ClientError, TimeoutError) as exc:
-        raise HTTPException(
-            status_code=503, detail="Release artifact is unavailable"
-        ) from exc
-    if status == 404:
-        raise HTTPException(status_code=404, detail="Release artifact not found")
-    if status != 200:
-        raise HTTPException(status_code=503, detail="Release artifact is unavailable")
-    return url
+    directory = RELEASE_MODALITIES[modality]
+    filename = f"{dataset_id}.{file_format}"
+    inventory_path = os.getenv("RELEASE_ARTIFACT_INVENTORY")
+    if inventory_path:
+        try:
+            paths = _release_artifact_paths(inventory_path, version)
+        except (OSError, ValueError) as exc:
+            logger.warning("Invalid release artifact inventory: %s", exc)
+            raise HTTPException(
+                status_code=503, detail="Release artifact inventory is unavailable"
+            ) from exc
+        if f"{directory}/{filename}" not in paths:
+            raise HTTPException(status_code=404, detail="Release artifact not found")
+    return f"{_release_directory_url(version)}{directory}/{quote(filename, safe='')}"
 
 
 @router.get("/v1/{modality}/download")
@@ -1726,7 +1738,7 @@ async def download_dataset_data(
             status_code=400, detail="Unsupported download format for this modality"
         )
     if set(request.query_params).issubset({"format"}) and limit is None and offset == 0:
-        url = await _release_download_url(modality, dataset_id, download_format)
+        url = _release_download_url(modality, dataset_id, download_format)
         return RedirectResponse(url, status_code=307)
     if download_format != "csv.gz":
         raise HTTPException(

@@ -9,7 +9,6 @@ import asyncio
 import os
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import asyncpg
 from elasticsearch import AsyncElasticsearch
@@ -20,12 +19,9 @@ import data_query  # noqa: E402
 
 
 @pytest.fixture
-def ftp_head(monkeypatch):
-    request = MagicMock()
-    request.return_value.__aenter__.return_value.status = 200
+def release_version(monkeypatch):
     monkeypatch.setenv("RELEASE_VERSION_PREFIX", "2026.11/")
-    monkeypatch.setattr(data_query.aiohttp, "request", request)
-    return request
+    monkeypatch.delenv("RELEASE_ARTIFACT_INVENTORY", raising=False)
 
 
 @pytest.fixture

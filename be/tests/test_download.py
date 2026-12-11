@@ -111,7 +111,15 @@ def test_stream_failure_propagates_without_successful_completion(monkeypatch):
     asyncio.run(consume())
 
 
-def test_full_release_download_redirects_to_ftp(ftp_head):
+@pytest.mark.parametrize("use_inventory", [False, True])
+def test_full_release_download_redirects_to_ftp(
+    release_version, monkeypatch, tmp_path, use_inventory
+):
+    if use_inventory:
+        inventory = tmp_path / "release.txt"
+        inventory.write_text("2026.11\nmave/urn:mavedb:00000105-a-1.parquet\n")
+        monkeypatch.setenv("RELEASE_ARTIFACT_INVENTORY", str(inventory))
+
     async def download():
         return await data_query.download_dataset_data(
             "mave",
@@ -127,27 +135,23 @@ def test_full_release_download_redirects_to_ftp(ftp_head):
     )
     assert response.status_code == 307
     assert response.headers["location"] == url
-    assert ftp_head.call_args.args == ("HEAD", url)
     assert data_query.get_release() == {
         "version": "2026.11",
         "download_url": url.split("mave/", 1)[0],
     }
 
 
-def test_release_download_requires_a_version(monkeypatch, ftp_head):
+def test_release_download_requires_a_version(monkeypatch):
     monkeypatch.delenv("RELEASE_VERSION_PREFIX", raising=False)
     assert data_query.get_release() == {"version": None, "download_url": None}
     with pytest.raises(data_query.HTTPException) as error:
-        asyncio.run(
-            data_query._release_download_url("perturb-seq", DATASET_ID, "parquet")
-        )
+        data_query._release_download_url("perturb-seq", DATASET_ID, "parquet")
     assert error.value.status_code == 503
-    ftp_head.assert_not_called()
 
 
 @pytest.mark.parametrize("download_format", ["h5ad", "filtered.h5ad"])
 def test_h5ad_downloads_redirect_and_reject_filters_and_other_modalities(
-    ftp_head, download_format
+    release_version, download_format
 ):
     def download(modality="perturb-seq", query=""):
         return asyncio.run(
@@ -174,12 +178,17 @@ def test_h5ad_downloads_redirect_and_reject_filters_and_other_modalities(
         with pytest.raises(data_query.HTTPException) as error:
             download(modality, query)
         assert error.value.status_code == 400
-    ftp_head.assert_called_once()
 
 
-@pytest.mark.parametrize(("ftp_status", "api_status"), [(404, 404), (500, 503)])
-def test_release_download_reports_ftp_errors(ftp_head, ftp_status, api_status):
-    ftp_head.return_value.__aenter__.return_value.status = ftp_status
+@pytest.mark.parametrize(
+    ("inventory_version", "api_status"), [("2026.11", 404), ("2026.10", 503)]
+)
+def test_release_download_reports_inventory_errors(
+    release_version, monkeypatch, tmp_path, inventory_version, api_status
+):
+    inventory = tmp_path / "release.txt"
+    inventory.write_text(f"{inventory_version}\nperturb-seq/{DATASET_ID}.parquet\n")
+    monkeypatch.setenv("RELEASE_ARTIFACT_INVENTORY", str(inventory))
     with pytest.raises(data_query.HTTPException) as error:
-        asyncio.run(data_query._release_download_url("perturb-seq", DATASET_ID, "h5ad"))
+        data_query._release_download_url("perturb-seq", DATASET_ID, "h5ad")
     assert error.value.status_code == api_status

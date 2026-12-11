@@ -86,7 +86,9 @@ def test_gsea_routes_do_not_replace_target_modal_route():
 
 
 @pytest.mark.parametrize("download_format", ["parquet", "csv.gz"])
-def test_gsea_download_rejects_unknown_format_and_redirects(ftp_head, download_format):
+def test_gsea_download_rejects_unknown_format_and_redirects(
+    release_version, download_format
+):
     with pytest.raises(HTTPException) as error:
         asyncio.run(data_query.download_dataset_perturb_seq_gsea("demo", "json"))
     assert error.value.status_code == 400
@@ -98,4 +100,3 @@ def test_gsea_download_rejects_unknown_format_and_redirects(ftp_head, download_f
     assert response.headers["location"].endswith(
         f"/2026.11/perturb-seq/demo.gsea.{download_format}"
     )
-    ftp_head.assert_called_once()

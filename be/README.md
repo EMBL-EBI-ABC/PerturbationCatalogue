@@ -12,6 +12,14 @@ Reprocessed Perturb-seq datasets also provide `format=h5ad` (unfiltered) and
 `format=filtered.h5ad` on `/v1/perturb-seq/{dataset_id}/download`, using the
 same FTP release version. H5AD downloads do not accept row filters.
 
+Set `RELEASE_ARTIFACT_INVENTORY` to a local file to have the API return a JSON
+`404` for artifacts absent from the release. Generate it from the verified
+release tree at publication. Put the release version on the first line and
+one unescaped path relative to the version directory on each subsequent line
+(for example, `crispr/biogrid_1161.metadata.json`). Restart the backend after
+replacing the inventory. With the variable unset, the FTP service handles
+missing-file responses after the redirect.
+
 If you are running locally and as such connecting to Postges externally, allow connections from your IP:
 * https://console.cloud.google.com/sql/instances
 * Go to instance
