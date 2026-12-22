@@ -12,9 +12,14 @@ class SearchRequest(BaseModel):
     filters: Optional[Dict[str, List[str]]] = Field(
         None,
         description=(
-            "Filter by facet values. Keys: licenses_tested, data_modalities, tissues_tested, "
+            "Filter by facet values. Keys: license, data_modalities, tissues_tested, "
             "cell_types_tested, cell_lines_tested, sex_tested, "
-            "developmental_stages_tested, diseases_tested"
+            "developmental_stages_tested, diseases_tested. "
+            "Dataset mode also accepts: license_labels, library_perturbation_type_labels, "
+            "perturbation_type_labels, method_name_labels, readout_type_labels, "
+            "readout_dimensionality_labels, readout_technology_labels, tissue_labels, "
+            "cell_type_labels, cell_line_labels, sex_labels, "
+            "developmental_stage_labels, disease_labels, perturb_seq_reprocessed"
         ),
     )
     page: int = Field(1, ge=1, description="Page number (1-indexed)")
@@ -39,6 +44,12 @@ class Facets(BaseModel):
     developmental_stages_tested: List[FacetValue]
     diseases_tested: List[FacetValue]
     perturb_seq_reprocessed: List[FacetValue] = []
+    library_perturbation_type_labels: List[FacetValue] = []
+    perturbation_type_labels: List[FacetValue] = []
+    method_name_labels: List[FacetValue] = []
+    readout_type_labels: List[FacetValue] = []
+    readout_dimensionality_labels: List[FacetValue] = []
+    readout_technology_labels: List[FacetValue] = []
 
 
 class SearchResponse(BaseModel):
