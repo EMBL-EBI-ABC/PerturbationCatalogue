@@ -72,7 +72,7 @@ def _format_field_name(field_name: str) -> str:
     return " ".join(word.capitalize() for word in base_name.split("_"))
 
 
-def _ontology_id_to_url(ontology_id: str) -> str:
+def _ontology_id_to_url(ontology_id: str) -> Optional[str]:
     """Convert ontology ID (e.g., 'UBERON:0002113') to an OLS4 URL.
 
     OLS4 requires:
@@ -80,15 +80,16 @@ def _ontology_id_to_url(ontology_id: str) -> str:
     - Different ontologies use different IRI bases:
       - EFO: http://www.ebi.ac.uk/efo/EFO_XXXXXXX
       - OBO Foundry (UBERON, CL, etc.): http://purl.obolibrary.org/obo/PREFIX_ID
+
+    Returns None for IDs that are not in PREFIX:ID form (e.g. the UMLS CUI
+    'C0152013'), because there is no OLS4 page to link to.
     """
     if not ontology_id or ":" not in ontology_id:
-        return ontology_id
+        return None
 
-    parts = ontology_id.split(":", 1)
-    if len(parts) != 2:
-        return ontology_id
-
-    prefix, term_id = parts
+    prefix, term_id = ontology_id.split(":", 1)
+    if not prefix or not term_id:
+        return None
     prefix_upper = prefix.upper()
     prefix_lower = prefix.lower()
 
@@ -238,6 +239,40 @@ def _create_associated_datasets_display(associated_datasets: Any) -> html.Div:
     )
 
 
+def _ontology_label_elements(label: Any, ontology_id: Any) -> list:
+    """Build links for one label, which can hold several terms joined by "|".
+
+    For example "anti-CD3 antibody|anti-CD28 antibody" with
+    "EFO:0003317|EFO:0003304". The terms are linked only when the label and
+    the ID have the same number of parts, otherwise the label is shown as
+    plain text, so a term never gets the link of another term.
+    """
+    label_parts = str(label).split("|")
+    id_parts = str(ontology_id).split("|") if ontology_id else []
+    if len(label_parts) != len(id_parts):
+        return [html.Span(str(label))]
+
+    elements = []
+    for i, (part_label, part_id) in enumerate(zip(label_parts, id_parts)):
+        ontology_url = _ontology_id_to_url(part_id.strip())
+        if ontology_url:
+            elements.append(
+                html.A(
+                    part_label.strip(),
+                    href=ontology_url,
+                    target="_blank",
+                    rel="noopener noreferrer",
+                    className="text-decoration-none",
+                    style={"color": COLORS["primary"]},
+                )
+            )
+        else:
+            elements.append(html.Span(part_label.strip()))
+        if i < len(label_parts) - 1:
+            elements.append(html.Span(" | "))
+    return elements
+
+
 def _create_field_display(
     field_name: str, value: Any, ontology_ids: Optional[list] = None
 ) -> html.Div:
@@ -247,47 +282,12 @@ def _create_field_display(
 
     formatted_value = _format_value(value)
 
-    # If we have ontology IDs and values, create links
-    if ontology_ids and isinstance(value, list) and len(value) == len(ontology_ids):
-        links = []
-        for label, ontology_id in zip(value, ontology_ids):
-            if ontology_id:
-                ontology_url = _ontology_id_to_url(str(ontology_id))
-                links.append(
-                    html.A(
-                        str(label),
-                        href=ontology_url,
-                        target="_blank",
-                        rel="noopener noreferrer",
-                        className="text-decoration-none",
-                        style={"color": COLORS["primary"]},
-                    )
-                )
-            else:
-                links.append(html.Span(str(label)))
-            # Add comma separator except for last item
-            if label != value[-1]:
-                links.append(html.Span(", "))
-
-        display_value = html.Span(links)
-    elif ontology_ids and isinstance(value, list) and ontology_ids:
-        # If we have some IDs but not matching length, try to match by index
+    # If we have ontology IDs and values, create links, matching them by index
+    if ontology_ids and isinstance(value, list):
         links = []
         for i, label in enumerate(value):
-            if i < len(ontology_ids) and ontology_ids[i]:
-                ontology_url = _ontology_id_to_url(str(ontology_ids[i]))
-                links.append(
-                    html.A(
-                        str(label),
-                        href=ontology_url,
-                        target="_blank",
-                        rel="noopener noreferrer",
-                        className="text-decoration-none",
-                        style={"color": COLORS["primary"]},
-                    )
-                )
-            else:
-                links.append(html.Span(str(label)))
+            ontology_id = ontology_ids[i] if i < len(ontology_ids) else None
+            links.extend(_ontology_label_elements(label, ontology_id))
             if i < len(value) - 1:
                 links.append(html.Span(", "))
         display_value = html.Span(links)
