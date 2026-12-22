@@ -692,7 +692,7 @@ async def search_post(request: SearchRequest):
         request.filters,
         request.page,
         request.size,
-        getattr(request, "search_mode", "targets"),
+        request.search_mode,
         request.search_after,
     )
 

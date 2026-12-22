@@ -9,6 +9,9 @@ class SearchRequest(BaseModel):
     query: Optional[str] = Field(
         None, description="Search query for target symbol, synonym, or Ensembl gene ID"
     )
+    search_mode: str = Field(
+        "targets", description="Search mode: 'targets' or 'datasets'"
+    )
     filters: Optional[Dict[str, List[str]]] = Field(
         None,
         description=(
