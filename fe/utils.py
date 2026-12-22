@@ -29,11 +29,18 @@ FACET_FIELDS = [
 ]
 
 # Facet fields for the datasets browse page. The backend remaps dataset facets to these
-# canonical names; perturb_seq_reprocessed is a dataset-only facet kept under its own name.
+# canonical names. perturb_seq_reprocessed and the experiment design facets (method,
+# perturbation type, readout type/dimensionality/technology) are dataset-only facets
+# kept under their own names.
 DATASET_FACET_FIELDS = [
     "perturb_seq_reprocessed",
     "license",
     "data_modalities",
+    "method_name_labels",
+    "perturbation_type_labels",
+    "readout_type_labels",
+    "readout_dimensionality_labels",
+    "readout_technology_labels",
     "tissues_tested",
     "cell_types_tested",
     "cell_lines_tested",

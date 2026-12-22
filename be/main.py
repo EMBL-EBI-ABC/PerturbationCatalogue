@@ -108,6 +108,12 @@ FACET_FIELDS = [
 DATASET_FACET_FIELDS = [
     "license_labels",
     "data_modalities",
+    "library_perturbation_type_labels",
+    "perturbation_type_labels",
+    "method_name_labels",
+    "readout_type_labels",
+    "readout_dimensionality_labels",
+    "readout_technology_labels",
     "tissue_labels",
     "cell_type_labels",
     "cell_line_labels",
@@ -286,6 +292,11 @@ def parse_filters_from_params(
     developmental_stage_labels: Optional[str] = None,
     disease_labels: Optional[str] = None,
     perturb_seq_reprocessed: Optional[str] = None,
+    perturbation_type_labels: Optional[str] = None,
+    method_name_labels: Optional[str] = None,
+    readout_type_labels: Optional[str] = None,
+    readout_dimensionality_labels: Optional[str] = None,
+    readout_technology_labels: Optional[str] = None,
 ) -> Optional[Dict[str, List[str]]]:
     """Parse filters from query parameters"""
     filters = {}
@@ -332,6 +343,26 @@ def parse_filters_from_params(
     if perturb_seq_reprocessed:
         filters["perturb_seq_reprocessed"] = [
             v.strip() for v in perturb_seq_reprocessed.split(",")
+        ]
+    if perturbation_type_labels:
+        filters["perturbation_type_labels"] = [
+            v.strip() for v in perturbation_type_labels.split(",")
+        ]
+    if method_name_labels:
+        filters["method_name_labels"] = [
+            v.strip() for v in method_name_labels.split(",")
+        ]
+    if readout_type_labels:
+        filters["readout_type_labels"] = [
+            v.strip() for v in readout_type_labels.split(",")
+        ]
+    if readout_dimensionality_labels:
+        filters["readout_dimensionality_labels"] = [
+            v.strip() for v in readout_dimensionality_labels.split(",")
+        ]
+    if readout_technology_labels:
+        filters["readout_technology_labels"] = [
+            v.strip() for v in readout_technology_labels.split(",")
         ]
 
     return filters if filters else None
@@ -562,7 +593,25 @@ async def search_get(
     ),
     library_perturbation_type_labels: Optional[str] = Query(
         None,
+        description="Comma-separated list of library perturbation type labels (dataset mode)",
+    ),
+    perturbation_type_labels: Optional[str] = Query(
+        None,
         description="Comma-separated list of perturbation type labels (dataset mode)",
+    ),
+    method_name_labels: Optional[str] = Query(
+        None, description="Comma-separated list of method name labels (dataset mode)"
+    ),
+    readout_type_labels: Optional[str] = Query(
+        None, description="Comma-separated list of readout type labels (dataset mode)"
+    ),
+    readout_dimensionality_labels: Optional[str] = Query(
+        None,
+        description="Comma-separated list of readout dimensionality labels (dataset mode)",
+    ),
+    readout_technology_labels: Optional[str] = Query(
+        None,
+        description="Comma-separated list of readout technology labels (dataset mode)",
     ),
     tissue_labels: Optional[str] = Query(
         None, description="Comma-separated list of tissue labels (dataset mode)"
@@ -615,6 +664,11 @@ async def search_get(
         developmental_stage_labels,
         disease_labels,
         perturb_seq_reprocessed,
+        perturbation_type_labels=perturbation_type_labels,
+        method_name_labels=method_name_labels,
+        readout_type_labels=readout_type_labels,
+        readout_dimensionality_labels=readout_dimensionality_labels,
+        readout_technology_labels=readout_technology_labels,
     )
     parsed_search_after = None
     if search_after:
@@ -638,7 +692,7 @@ async def search_post(request: SearchRequest):
         request.filters,
         request.page,
         request.size,
-        getattr(request, "search_mode", "targets"),
+        request.search_mode,
         request.search_after,
     )
 
