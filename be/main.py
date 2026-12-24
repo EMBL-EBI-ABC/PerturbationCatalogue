@@ -153,6 +153,12 @@ DATASET_SEARCHABLE_FIELDS = [
 ]
 
 
+# Maximum number of values returned per facet. The filter dropdowns are built
+# only from these values, so this must cover every distinct value: DepMap alone
+# adds one cell line per dataset (over 1,000).
+FACET_SIZE = 10000
+
+
 # Elasticsearch helper functions
 def build_aggregations(facet_fields: Optional[List[str]] = None) -> Dict[str, Any]:
     """Build aggregations for all facet fields."""
@@ -162,7 +168,7 @@ def build_aggregations(facet_fields: Optional[List[str]] = None) -> Dict[str, An
         aggs[field] = {
             "terms": {
                 "field": field,
-                "size": 100,
+                "size": FACET_SIZE,
             }
         }
     return aggs
